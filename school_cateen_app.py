@@ -94,3 +94,158 @@ QLabel#status {
     font-weight: bold;
 }
 """
+def naira(amount):
+    """Format a number as naira, e.g. ₦1,250.00"""
+    return f"₦{amount:,.2f}"
+
+
+class CanteenApp(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("root")
+        self.setWindowTitle("School Canteen Checkout")
+        self.resize(560, 780)
+        self.setStyleSheet(STYLE)
+
+        # List of order items; each item is a dict: name, price, qty
+        self.order = []
+        self.order_closed = False  # True after a successful checkout
+
+        self.build_ui()
+        self.refresh_summary()
+        self.set_status("Welcome! Select a product to begin.", "info")
+
+    # ---------- UI ----------
+    def build_ui(self):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 18, 20, 20)
+        outer.setSpacing(10)
+
+        banner = QLabel("🍽️ School Canteen Checkout")
+        banner.setObjectName("banner")
+        banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer.addWidget(banner)
+
+        tagline = QLabel("Fast, friendly and accurate billing")
+        tagline.setObjectName("tagline")
+        tagline.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer.addWidget(tagline)
+
+        card = QFrame()
+        card.setObjectName("card")
+        outer.addWidget(card)
+
+        layout = QGridLayout(card)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setHorizontalSpacing(12)
+        layout.setVerticalSpacing(12)
+        layout.setColumnStretch(1, 1)
+
+        section1 = QLabel("1. Choose items")
+        section1.setObjectName("section")
+        layout.addWidget(section1, 0, 0, 1, 2)
+
+        layout.addWidget(QLabel("Product:"), 1, 0)
+        self.product_box = QComboBox()
+        for name, price in PRODUCTS.items():
+            self.product_box.addItem(f"{name} - {naira(price)}", name)
+        layout.addWidget(self.product_box, 1, 1)
+
+        layout.addWidget(QLabel("Quantity:"), 2, 0)
+        self.qty_input = QLineEdit("1")
+        self.qty_input.setPlaceholderText("Enter quantity")
+        layout.addWidget(self.qty_input, 2, 1)
+
+        self.add_btn = QPushButton("➕  Add to Order")
+        self.add_btn.setObjectName("add")
+        self.add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_btn.clicked.connect(self.add_to_order)
+        layout.addWidget(self.add_btn, 3, 0, 1, 2)
+
+        section2 = QLabel("2. Order summary / receipt")
+        section2.setObjectName("section")
+        layout.addWidget(section2, 4, 0, 1, 2)
+
+        self.summary = QTextEdit()
+        self.summary.setReadOnly(True)
+        self.summary.setFont(QFont("Courier New", 10))
+        layout.addWidget(self.summary, 5, 0, 1, 2)
+
+        self.status = QLabel("")
+        self.status.setObjectName("status")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status, 6, 0, 1, 2)
+
+        section3 = QLabel("3. Payment")
+        section3.setObjectName("section")
+        layout.addWidget(section3, 7, 0, 1, 2)
+
+        layout.addWidget(QLabel("Amount Paid (₦):"), 8, 0)
+        self.paid_input = QLineEdit()
+        self.paid_input.setPlaceholderText("Enter amount paid")
+        layout.addWidget(self.paid_input, 8, 1)
+
+        self.checkout_btn = QPushButton("💳  Checkout")
+        self.checkout_btn.setObjectName("checkout")
+        self.checkout_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.checkout_btn.clicked.connect(self.checkout)
+        layout.addWidget(self.checkout_btn, 9, 0, 1, 2)
+
+        self.new_btn = QPushButton("🔄  New Order")
+        self.new_btn.setObjectName("new")
+        self.new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.new_btn.clicked.connect(self.new_order)
+        layout.addWidget(self.new_btn, 10, 0, 1, 2)
+
+    # ---------- Helpers ----------
+    def set_status(self, message, kind="info"):
+        colors = {
+            "info":    ("#ede9fe", "#5b21b6"),
+            "success": ("#d1fae5", "#065f46"),
+            "warning": ("#fef3c7", "#92400e"),
+            "error":   ("#fee2e2", "#991b1b"),
+        }
+        bg, fg = colors[kind]
+        self.status.setStyleSheet(f"background-color: {bg}; color: {fg};")
+        self.status.setText(message)
+
+    def show_error(self, message):
+        self.set_status(message, "error")
+        QMessageBox.warning(self, "Error", message)
+
+    def calculate_subtotal(self):
+        """Loop through the order, return the subtotal."""
+        subtotal = 0
+        for item in self.order:
+            subtotal += item["price"] * item["qty"]
+        return subtotal
+
+    def get_discount_rate(self, subtotal):
+        if subtotal < 2000:
+            return 0.0
+        elif subtotal < 5000:
+            return 0.05
+        else:
+            return 0.10
+
+    def item_lines(self):
+        """Build the receipt lines for each item using a for loop."""
+        lines = []
+        for item in self.order:
+            cost = item["price"] * item["qty"]
+            lines.append(
+                f"{item['name']}\n"
+                f"   {item['qty']} x {naira(item['price'])} = {naira(cost)}"
+            )
+        return lines
+
+    def refresh_summary(self):
+        lines = ["=== CANTEEN RECEIPT ===", ""]
+        if self.order:
+            lines.extend(self.item_lines())
+        else:
+            lines.append("(no items yet)")
+        lines.append("")
+        lines.append(f"Subtotal: {naira(self.calculate_subtotal())}")
+        self.summary.setPlainText("\n".join(lines))
+
