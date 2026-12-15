@@ -303,3 +303,52 @@ class CanteenApp(QWidget):
         rate = self.get_discount_rate(subtotal)
         discount = subtotal * rate
         total = subtotal - discount
+
+  # Build the receipt
+        lines = ["=== CANTEEN RECEIPT ===", ""]
+        lines.extend(self.item_lines())
+        lines.append("")
+        lines.append(f"Subtotal:     {naira(subtotal)}")
+        lines.append(f"Discount ({rate * 100:.0f}%): -{naira(discount)}")
+        lines.append(f"Final Total:  {naira(total)}")
+        lines.append(f"Amount Paid:  {naira(paid)}")
+
+        if paid < total:
+            # Not enough: show shortfall, keep the order open
+            shortfall = total - paid
+            lines.append("")
+            lines.append(f"Balance Due:  {naira(shortfall)}")
+            self.summary.setPlainText("\n".join(lines))
+            self.set_status(
+                f"Insufficient payment. Customer must pay {naira(shortfall)} more.",
+                "warning",
+            )
+            return
+
+        change = paid - total
+        lines.append(f"Change Due:   {naira(change)}")
+        lines.append("")
+        lines.append("Thank you for your purchase!")
+        self.summary.setPlainText("\n".join(lines))
+        self.order_closed = True
+        self.set_status(
+            f"Payment complete. Give change: {naira(change)}. Click 'New Order' next.",
+            "success",
+        )
+
+    def new_order(self):
+        self.order.clear()
+        self.order_closed = False
+        self.qty_input.setText("1")
+        self.paid_input.clear()
+        self.product_box.setCurrentIndex(0)
+        self.refresh_summary()
+        self.set_status("New order started. Select a product to begin.", "info")
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    window = CanteenApp()
+    window.show()
+    sys.exit(app.exec())
